@@ -1,0 +1,13 @@
+# ESP-IDF Component Manager 依赖
+dependencies:
+  idf: ">=5.5"
+  lvgl/lvgl:
+    version: "9.4.*"
+    public: true
+  espressif/esp_lcd_co5300: "^2.1.0"
+  waveshare/esp_lcd_touch_cst9217: "^2.0.0"
+  espressif/esp_lvgl_adapter:
+    version: "~0.6"
+    public: true
+  waveshare/qmi8658:
+    version: "*"

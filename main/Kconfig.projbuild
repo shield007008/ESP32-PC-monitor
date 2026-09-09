@@ -1,0 +1,21 @@
+menu "PC Monitor"
+
+    config PC_MONITOR_WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            留空则跳过联网（无天气/校时功能）。
+
+    config PC_MONITOR_WIFI_PASS
+        string "WiFi Password"
+        default ""
+
+    config PC_MONITOR_WEATHER_LAT
+        string "Latitude（纬度）"
+        default "39.90"
+
+    config PC_MONITOR_WEATHER_LON
+        string "Longitude（经度）"
+        default "116.40"
+
+endmenu

@@ -1,0 +1,41 @@
+set(SRCS
+    app_main.c
+    bsp_display.c
+    bsp_pmu.cpp
+    bsp_imu.c
+    wifi_app.c
+    pc_link.c
+    ui_manager.c
+    ui_game.c
+    ui_clock.c
+    ui_idle.c
+    ui_music.c
+    fonts/font_consolas_72.c
+    fonts/font_weather_40.c
+    cjson/cJSON.c
+)
+
+idf_component_register(
+    SRCS ${SRCS}
+    INCLUDE_DIRS . cjson fonts
+    PRIV_REQUIRES
+        esp_driver_gpio
+        esp_driver_spi
+        esp_driver_i2c
+        esp_driver_usb_serial_jtag
+        esp_stdio
+        esp_timer
+        XPowersLib
+        esp_lcd_co5300
+        esp_lcd_touch_cst9217
+        esp_lvgl_adapter
+        lvgl__lvgl
+        waveshare__qmi8658
+        esp_wifi
+        esp_netif
+        esp_event
+        nvs_flash
+        esp_http_client
+        esp-tls
+        mbedtls
+)

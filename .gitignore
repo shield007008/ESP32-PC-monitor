@@ -1,0 +1,14 @@
+# ESP-IDF 构建产物（idf.py build 自动生成）
+build/
+sdkconfig
+sdkconfig.old
+
+# 组件管理器自动下载（由 main/idf_component.yml + dependencies.lock 还原）
+managed_components/
+
+# IDE
+.vscode/
+.idea/
+
+# 日志
+*.log
