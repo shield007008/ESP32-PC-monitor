@@ -26,7 +26,6 @@
 | 传感器 | QMI8658 IMU（倾斜动效） |
 | 音频 | ES8311 + ES7210 |
 
-原理图：[docs/ESP32-S3-Touch-AMOLED-1.75C-schematic.pdf](docs/ESP32-S3-Touch-AMOLED-1.75C-schematic.pdf)
 
 ## 构建
 
