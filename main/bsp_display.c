@@ -15,6 +15,7 @@
 #include "esp_lcd_touch.h"
 #include "esp_lcd_touch_cst9217.h"
 #include "esp_lv_adapter.h"
+#include "nvs.h"
 
 static const char *TAG = "bsp";
 
@@ -27,6 +28,37 @@ static esp_lcd_panel_io_handle_t s_io = NULL;
 static esp_lcd_touch_handle_t s_touch = NULL;
 static lv_indev_t *s_indev = NULL;
 static uint8_t s_brightness = 200;
+static int s_user_pct = UI_BRIGHTNESS_PCT;   // 用户亮度设定（NVS "disp"/"bri" 持久化）
+
+// 开机载入用户亮度（无记录则默认 UI_BRIGHTNESS_PCT）
+static void brightness_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("disp", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(h, "bri", &v) == ESP_OK && v >= 1 && v <= 100) s_user_pct = v;
+        nvs_close(h);
+    }
+}
+
+int bsp_display_brightness_get_user(void)
+{
+    return s_user_pct;
+}
+
+// 用户设定亮度：即时生效 + NVS 保存（滑块调节完成时调用）
+esp_err_t bsp_display_brightness_set_user(int percent)
+{
+    if (percent < 1 || percent > 100) return ESP_ERR_INVALID_ARG;
+    s_user_pct = percent;
+    nvs_handle_t h;
+    if (nvs_open("disp", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "bri", (uint8_t)percent);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return bsp_display_brightness_set(percent);
+}
 
 // CO5300 官方出厂初始化序列（waveshare__esp32_s3_touch_amoled_1_75 BSP 原版）
 static const co5300_lcd_init_cmd_t lcd_init_cmds[] = {
@@ -37,6 +69,9 @@ static const co5300_lcd_init_cmd_t lcd_init_cmds[] = {
     {0xFE, (uint8_t[]){0x00}, 1, 0},
     {0xC4, (uint8_t[]){0x80}, 1, 0},
     {0x3A, (uint8_t[]){0x55}, 1, 0},
+    // 按 DCS：0x35 = TE On（参数 0x00）、0x34 = TE Off。此处保留出厂序列原样写入；
+    // 能确定的只是适配器侧未启用 TE 同步（TEAR_AVOID_NONE，TE_SYNC 队列溢出黑屏弃用），
+    // 面板是否实际输出 TE 未经实测验证，不作断言。
     {0x35, (uint8_t[]){0x00}, 1, 0},
     {0x53, (uint8_t[]){0x20}, 1, 0},
     {0x51, (uint8_t[]){0xFF}, 1, 0},
@@ -101,12 +136,12 @@ static lv_display_t *display_lcd_init(void)
             .rotation = ESP_LV_ADAPTER_ROTATE_0,
             .hor_res = LCD_H_RES,
             .ver_res = LCD_V_RES,
-            .buffer_height = 50,
+            .buffer_height = 20,    /* 大缓冲实测渲染坏块，20 行为已验证正常配置 */
             .use_psram = true,
-            .enable_ppa_accel = false,
+            .enable_ppa_accel = false,   // PPA 对 canvas blend 出渲染坏块（白横条/方块），实测关闭
             .require_double_buffer = true,
         },
-        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,   /* TE_SYNC 在本机队列溢出黑屏，弃用 */
     };
     lv_display_t *disp = esp_lv_adapter_register_display(&disp_cfg);
     if (!disp) return NULL;
@@ -174,7 +209,8 @@ lv_display_t *bsp_display_start(void)
     s_indev = touch_init(disp);
 
     // 4. 官方 BSP 同款：亮度 + 启动 LVGL 任务（init 只创建资源，start 才跑渲染）
-    bsp_display_brightness_set(UI_BRIGHTNESS_PCT);
+    brightness_load();                        // 恢复用户上次设定的亮度（无记录默认 50%）
+    bsp_display_brightness_set(s_user_pct);
     ESP_ERROR_CHECK(esp_lv_adapter_start());
     ESP_LOGI(TAG, "display started (touch: %s)", s_indev ? "ok" : "none");
     return disp;

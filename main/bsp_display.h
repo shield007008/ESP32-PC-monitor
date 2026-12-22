@@ -20,6 +20,7 @@ extern "C" {
 #define PIN_LCD_RST     GPIO_NUM_1
 #define PIN_TP_RST      GPIO_NUM_2
 #define PIN_TP_INT      GPIO_NUM_11
+#define PIN_LCD_TE     GPIO_NUM_13  // 面板 TE 撕裂信号（TE_SYNC 刷新同步用）
 #define PIN_I2C_SCL     GPIO_NUM_14
 #define PIN_I2C_SDA     GPIO_NUM_15
 #define PIN_KEY1        GPIO_NUM_0
@@ -37,6 +38,10 @@ void bsp_display_unlock(void);
 
 // 亮度 0~100（写 CO5300 0x51 寄存器）
 esp_err_t bsp_display_brightness_set(int percent);
+
+// 用户亮度设定（NVS 持久化，开机/亮屏自动恢复）
+int bsp_display_brightness_get_user(void);
+esp_err_t bsp_display_brightness_set_user(int percent);   // 设定 + 保存（1~100）
 
 // 面板进 SLPIN 睡眠（0x10）：深睡前调用，停掉扫描电流；唤醒=重启，无需恢复路径
 esp_err_t bsp_display_panel_sleep(void);

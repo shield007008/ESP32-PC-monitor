@@ -12,3 +12,6 @@ managed_components/
 
 # 日志
 *.log
+
+# 字体生成工具的本地依赖
+tools/node_modules/

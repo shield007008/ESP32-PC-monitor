@@ -20,24 +20,24 @@ static gauge_t make_gauge(lv_obj_t *parent, const char *name)
 {
     gauge_t g = {0};
     g.label_name = lv_label_create(parent);
-    lv_obj_set_style_text_font(g.label_name, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(g.label_name, &font_bold_28, 0);
     lv_obj_set_style_text_color(g.label_name, UI_COLOR_GAME_ACCENT, 0);
     lv_label_set_text(g.label_name, name);
 
     g.label_val = lv_label_create(parent);
-    lv_obj_set_style_text_font(g.label_val, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_font(g.label_val, &font_bold_32, 0);
     lv_obj_set_style_text_color(g.label_val, UI_COLOR_TEXT, 0);
 
     g.label_temp = lv_label_create(parent);
-    lv_obj_set_style_text_font(g.label_temp, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(g.label_temp, &font_bold_20, 0);
     lv_obj_set_style_text_color(g.label_temp, UI_COLOR_GAME_ACCENT, 0);
 
     g.label_pow = lv_label_create(parent);
-    lv_obj_set_style_text_font(g.label_pow, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(g.label_pow, &font_bold_20, 0);
     lv_obj_set_style_text_color(g.label_pow, UI_COLOR_DIM, 0);
 
     g.label_sub = lv_label_create(parent);
-    lv_obj_set_style_text_font(g.label_sub, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(g.label_sub, &font_bold_16, 0);
     lv_obj_set_style_text_color(g.label_sub, UI_COLOR_DIM, 0);
     return g;
 }
@@ -57,29 +57,29 @@ lv_obj_t *ui_game_create(void)
     lv_obj_set_style_bg_color(s_scr, UI_COLOR_BG, 0);
     lv_obj_clear_flag(s_scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    // 顶部标签（红）
+    // 顶部标签（红，20px，与 WEB/MUSIC 页统一：TOP_MID y=20）
     s_title = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_title, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_title, &font_bold_20, 0);
     lv_obj_set_style_text_color(s_title, UI_COLOR_GAME_ACCENT, 0);
     lv_label_set_text(s_title, "GAME MODE");
-    lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, 20);
 
     // 中央 FPS（72px 等宽大字）
     s_fps = lv_label_create(s_scr);
     lv_obj_set_style_text_font(s_fps, &font_consolas_72, 0);
     lv_obj_set_style_text_color(s_fps, UI_COLOR_TEXT, 0);
     lv_label_set_text(s_fps, "--");
-    lv_obj_align(s_fps, LV_ALIGN_TOP_MID, 0, 38);
+    lv_obj_align(s_fps, LV_ALIGN_TOP_MID, 0, 44);
 
     s_ft = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_ft, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_ft, &font_bold_16, 0);
     lv_obj_set_style_text_color(s_ft, UI_COLOR_DIM, 0);
     lv_label_set_text(s_ft, "FPS");
     lv_obj_align(s_ft, LV_ALIGN_TOP_MID, 0, 120);
 
     // 内存占用（FPS 行下方）
     s_ram = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_ram, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(s_ram, &font_bold_16, 0);
     lv_obj_set_style_text_color(s_ram, UI_COLOR_DIM, 0);
     lv_label_set_text(s_ram, "RAM --%");
     lv_obj_align(s_ram, LV_ALIGN_TOP_MID, 0, 142);

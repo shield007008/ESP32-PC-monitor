@@ -1,5 +1,5 @@
 # Name,   Type, SubType, Offset,  Size,     Flags
-# 16MB Flash：NVS（WiFi 校准 + 凭据）+ PHY + 4MB 工厂应用
+# 16MB Flash：NVS（WiFi 校验 + 凭据）+ PHY + 8MB 工厂应用（中文字体约占 2.5MB）
 nvs,      data, nvs,     0x9000,  0x006000,
 phy_init, data, phy,     0xf000,  0x001000,
-factory,  app,  factory, 0x10000, 0x400000,
+factory,  app,  factory, 0x10000, 0x800000,

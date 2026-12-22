@@ -10,7 +10,11 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
+#include "nvs.h"
+#include "nvs_flash.h"
 
+#include "bsp_audio.h"
 #include "bsp_pmu.h"
 #include "bsp_display.h"
 #include "bsp_imu.h"
@@ -18,6 +22,7 @@
 #include "pc_link.h"
 #include "ui_manager.h"
 #include "ui_pages.h"
+#include "grokbot_player.h"
 
 static const char *TAG = "main";
 
@@ -27,12 +32,50 @@ static const char *TAG = "main";
 // 深睡判定缓存（5s 电池节流里一并读，避免每 200ms 跑 I2C）
 static bool s_usb_on = false;
 
+// ---- 唤醒诊断（NVS "wakelog"，串口 {"t":"wkl"} 查询）----
+// 电池模式下"屏幕自亮"发生时无串口在，证据必须持久化：事后插 USB 读报告定位根因
+// bbatt/sbatt 存 (percent+1)，0 表示未知(-1)
+static void wakelog_boot(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("wakelog", NVS_READWRITE, &h) != ESP_OK) return;
+    esp_sleep_wakeup_cause_t wc = esp_sleep_get_wakeup_cause();
+    uint64_t pins = (wc == ESP_SLEEP_WAKEUP_EXT1) ? esp_sleep_get_ext1_wakeup_status() : 0;
+    uint32_t cnt = 0;
+    nvs_get_u32(h, "bcnt", &cnt);
+    nvs_set_u8(h, "bcause", (uint8_t)wc);          // 唤醒来源（4=定时器 3=EXT1 …）
+    nvs_set_u64(h, "bpins", pins);                 // EXT1 时哪根脚（bit0=Key1 bit11=触摸）
+    nvs_set_u8(h, "brr", (uint8_t)esp_reset_reason());  // 复位原因（brownout=6 等）
+    nvs_set_u32(h, "bcnt", cnt + 1);               // 启动计数
+    nvs_set_u8(h, "bbatt", (uint8_t)(bsp_pmu_battery_percent() + 1));  // 开机电量
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void wakelog_sleep(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("wakelog", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u32(h, "sup", (uint32_t)(esp_timer_get_time() / 1000));  // 入睡时刻（运行毫秒）
+    nvs_set_u8(h, "sbatt", (uint8_t)(g_model.batt_pct + 1));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 // 进深睡眠：面板 SLPIN + ext1 唤醒（Key1=GPIO0 短接低 / 触摸 TP_INT=GPIO11 低）
-// 唤醒即重启（全量初始化），USB 插着时永不深睡（VBUS 供电，链路需保持）
+// 唤醒即重启（全量初始化）。USB 在但主机 15 分钟无数据也睡（关机 USB 口仍供电/充电头），触摸唤醒
 // timer_s>0 时加定时器兜底唤醒（诊断用），0=仅外部唤醒
 static void enter_deep_sleep(uint32_t timer_s)
 {
     ESP_LOGW(TAG, "deep sleep entry (timer=%us, usb=%d)", timer_s, (int)s_usb_on);
+
+    // 深睡前停语音采集：ES7210 不下电会在深睡中保持工作态，mA 级漏电足以几天耗光电池
+    bsp_audio_stop();
+
+    if (g_model.touch_wake) ui_fake_wake_note();
+
+    // 入睡证据先落 NVS（电池模式自亮取证：wkl 报告能区分"没睡"和"睡了被弄醒"）
+    wakelog_sleep();
 
     // 面板睡眠（VL 轨保持 → 触摸 IC 仍供电，触摸可唤醒）
     bsp_display_panel_sleep();
@@ -42,15 +85,21 @@ static void enter_deep_sleep(uint32_t timer_s)
     // 否则 ext1 会在入睡瞬间误唤醒（表现为"灭屏 ~11s 后屏幕自己亮"）
     uint64_t mask = 1ULL << PIN_KEY1;
     int tp_lvl = gpio_get_level(PIN_TP_INT);
-    if (tp_lvl == 1) {
+    uint8_t fake_wakes = ui_fake_wake_count();
+    if (tp_lvl == 1 && fake_wakes < 3) {
         rtc_gpio_pullup_en(GPIO_NUM_11);   // 防悬空误唤醒；RTCIO 域保持供电
         mask |= 1ULL << PIN_TP_INT;
+    } else if (fake_wakes >= 3) {
+        ESP_LOGW(TAG, "touch wake disabled after %u unattended wakeups", fake_wakes);
     } else {
         ESP_LOGW(TAG, "TP_INT low (%d) at sleep entry, touch wake disabled", tp_lvl);
     }
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
     esp_sleep_enable_ext1_wakeup_io(mask, ESP_EXT1_WAKEUP_ANY_LOW);
-    esp_deep_sleep(timer_s ? (uint64_t)timer_s * 1000000ULL : 0);
+    // 不能用 esp_deep_sleep(0) 表示"不定时"：IDF v6.1 实现会无条件装 0μs 定时器，
+    // 入睡瞬间即到点唤醒 → 重启 → 开机亮屏（电池模式"灭屏 ~11s 自亮"根因，wkl bcause=4 取证）
+    if (timer_s) esp_sleep_enable_timer_wakeup((uint64_t)timer_s * 1000000ULL);
+    esp_deep_sleep_start();
 }
 
 // ---- LVGL 定时刷新（在 LVGL 任务上下文，自带锁）----
@@ -87,12 +136,15 @@ static void ui_timer_cb(lv_timer_t *t)
     ui_idle_tick();
     ui_game_tick();
     ui_music_tick();
+    ui_coding_tick();
 
     // 待机页自动息屏检测
     ui_manager_tick();
 
-    // 深睡判定：息屏 + 电池供电（无 USB）+ 10s 宽限（防 VBUS 抖动误判）
-    if (ui_screen_is_off() && !s_usb_on) {
+    // 深睡判定：息屏 + （电池供电无 USB，或 USB 在但主机 15 分钟无数据）+ 10s 宽限
+    // 主机静默场景：电脑关机但 USB 口仍 5V 供电 / 插充电头——链路无意义，睡省电，触摸唤醒即回
+    int64_t host_idle_ms = g_model.last_rx_ms > 0 ? now - g_model.last_rx_ms : now;
+    if (ui_screen_is_off() && (!s_usb_on || host_idle_ms > 900000)) {
         if (ds_grace_at == 0) ds_grace_at = now;
         if (now - ds_grace_at >= 10000) {
             enter_deep_sleep(0);   // noreturn
@@ -132,8 +184,11 @@ static void button_task(void *arg)
                 down = false;
                 int64_t held = esp_timer_get_time() / 1000 - down_at;
                 if (held < 600) {
+                    g_model.touch_wake = false;
+                    ui_fake_wake_reset();
                     bsp_display_lock(-1);
-                    ui_button_event(true);
+                    if (ui_screen_is_off()) ui_set_screen_off_src(false, false, "key");
+                    else ui_button_event(true);
                     bsp_display_unlock();
                 }
             }
@@ -147,13 +202,18 @@ static void button_task(void *arg)
         // AXP 电源键：短按=切页，长按=灭/亮屏
         int pek = bsp_pmu_pekey_event();
         if (pek == 1) {
+            g_model.touch_wake = false;
+            ui_fake_wake_reset();
             bsp_display_lock(-1);
-            ui_button_event(true);
+            if (ui_screen_is_off()) ui_set_screen_off_src(false, false, "pek");
+            else ui_button_event(true);
             bsp_display_unlock();
         } else if (pek == 2) {
             // 长按：息屏（手动/粘性：场景切换不自动唤醒）/亮屏
+            g_model.touch_wake = false;
+            ui_fake_wake_reset();
             bool off = !ui_screen_is_off();
-            ui_set_screen_off_ex(off, off);
+            ui_set_screen_off_src(off, off, "pek");
         }
 
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -176,6 +236,24 @@ void app_main(void)
     // 1. 电源（AXP2101 + I2C 总线）
     ESP_ERROR_CHECK(bsp_pmu_init());
 
+    // 1.05 NVS（wifi_app 里也会初始化，幂等；提前到这儿是为了 wakelog_boot 能落盘）
+    esp_err_t nerr = nvs_flash_init();
+    if (nerr == ESP_ERR_NVS_NO_FREE_PAGES || nerr == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        nerr = nvs_flash_init();
+    }
+
+    // 1.1 唤醒证据持久化（电池模式无串口，事后 wkl 查询）
+    wakelog_boot();
+    if (wc == ESP_SLEEP_WAKEUP_EXT1) {
+        uint64_t pins = esp_sleep_get_ext1_wakeup_status();
+        g_model.touch_wake = (pins & (1ULL << PIN_TP_INT)) != 0;
+        if ((pins & (1ULL << PIN_KEY1)) != 0) ui_fake_wake_reset();
+    } else {
+        g_model.touch_wake = false;
+        ui_fake_wake_reset();
+    }
+
     // 1.5 IMU（QMI8658，失败仅告警不阻塞）
     bsp_imu_init();
 
@@ -188,6 +266,7 @@ void app_main(void)
 
     // 3. UI 三场景
     bsp_display_lock(-1);
+    grokbot_init();               // GrokBot 表情动画（atlas 解析 + 60fps 播放任务）
     ui_init();
     lv_timer_t *timer = lv_timer_create(ui_timer_cb, 200, NULL);
     (void)timer;

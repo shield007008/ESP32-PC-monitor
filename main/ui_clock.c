@@ -38,12 +38,12 @@ lv_obj_t *ui_clock_create(void)
     lv_obj_remove_style(s_sec_ring, NULL, LV_PART_KNOB);
     lv_obj_set_style_bg_opa(s_sec_ring, 0, 0);
 
-    // 顶部标签（上移，避开圆屏弧线）
+    // 顶部标签（20px，与 GAME/MUSIC 页统一：TOP_MID y=20）
     s_title = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_title, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(s_title, &font_bold_20, 0);
     lv_obj_set_style_text_color(s_title, UI_COLOR_ACCENT, 0);
     lv_label_set_text(s_title, "WEB MODE");
-    lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, 20);
 
     // 中央浏览器累计使用时长 H:MM（72px 等宽大字）
     s_clock = lv_label_create(s_scr);
@@ -54,21 +54,21 @@ lv_obj_t *ui_clock_create(void)
 
     // 秒
     s_sec = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_sec, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(s_sec, &font_bold_28, 0);
     lv_obj_set_style_text_color(s_sec, UI_COLOR_ACCENT, 0);
     lv_label_set_text(s_sec, "--");
     lv_obj_align(s_sec, LV_ALIGN_CENTER, 0, 14);
 
     // 开机时长
     s_uptime = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_uptime, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(s_uptime, &font_bold_24, 0);
     lv_obj_set_style_text_color(s_uptime, UI_COLOR_DIM, 0);
     lv_label_set_text(s_uptime, "UPTIME --");
     lv_obj_align(s_uptime, LV_ALIGN_CENTER, 0, 78);
 
     // 电池
     s_batt = lv_label_create(s_scr);
-    lv_obj_set_style_text_font(s_batt, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(s_batt, &font_bold_20, 0);
     lv_obj_set_style_text_color(s_batt, UI_COLOR_DIM, 0);
     lv_label_set_text(s_batt, "");
     lv_obj_align(s_batt, LV_ALIGN_CENTER, 0, 116);

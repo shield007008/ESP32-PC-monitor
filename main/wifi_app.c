@@ -124,10 +124,12 @@ static void sntp_sync_cb(struct timeval *tv)
 // ---- 天气（open-meteo，免 key，地区可由 PC 下发）----
 static void fetch_weather(void)
 {
-    char url[256];
+    char url[320];
     snprintf(url, sizeof(url),
              "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-             "&current=temperature_2m,weather_code&timezone=auto",
+             "&current=temperature_2m,weather_code"
+             "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+             "&forecast_days=3&timezone=auto",
              s_wx_lat, s_wx_lon);
 
     esp_http_client_config_t cfg = {};
@@ -169,6 +171,27 @@ static void fetch_weather(void)
             g_model.weather.code = (int)c->valuedouble;
             g_model.weather.valid = true;
             ESP_LOGI(TAG, "weather: %.1fC code=%d", g_model.weather.temp, g_model.weather.code);
+        }
+    }
+    cJSON *daily = cJSON_GetObjectItem(root, "daily");
+    if (daily) {
+        const cJSON *codes = cJSON_GetObjectItem(daily, "weather_code");
+        const cJSON *tmax  = cJSON_GetObjectItem(daily, "temperature_2m_max");
+        const cJSON *tmin  = cJSON_GetObjectItem(daily, "temperature_2m_min");
+        int n = cJSON_GetArraySize(codes);
+        if (n > PC_WEATHER_DAYS) n = PC_WEATHER_DAYS;
+        for (int i = 0; i < PC_WEATHER_DAYS; i++) {
+            g_model.weather.daily[i].valid = false;
+            if (i >= n) continue;
+            const cJSON *c = cJSON_GetArrayItem(codes, i);
+            const cJSON *hi = cJSON_GetArrayItem(tmax, i);
+            const cJSON *lo = cJSON_GetArrayItem(tmin, i);
+            if (cJSON_IsNumber(c) && cJSON_IsNumber(hi) && cJSON_IsNumber(lo)) {
+                g_model.weather.daily[i].code = (int)c->valuedouble;
+                g_model.weather.daily[i].tmax = (float)hi->valuedouble;
+                g_model.weather.daily[i].tmin = (float)lo->valuedouble;
+                g_model.weather.daily[i].valid = true;
+            }
         }
     }
     cJSON_Delete(root);
@@ -321,7 +344,9 @@ void wifi_app_start(void)
     setenv("TZ", "CST-8", 1);
     tzset();
 
-    xTaskCreatePinnedToCore(weather_task, "weather", 8192, NULL, 3, NULL, 0);
+    // 钉到 CPU1：CPU0 已挤着 lvgl/WiFi/btn 等任务，天气首次 TLS 握手 + 渲染高峰
+    // 会把 IDLE0 饿过 5s 触发 task_wdt；挪到 CPU1（grokbot/pc_link 优先级更高可抢占）分担
+    xTaskCreatePinnedToCore(weather_task, "weather", 8192, NULL, 3, NULL, 1);
 
     // 无凭据：协议栈常驻等待 PC 下发（{"t":"wifi"}），有则直接连接
     if (s_ssid[0]) {
